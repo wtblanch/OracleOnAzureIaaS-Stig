@@ -1,0 +1,123 @@
+STIG ID,Description,Severity,Status,Zero Trust Category
+V-230234,Install AIDE,High,Implemented,Device Trust
+V-230292,Enable auditd,High,Implemented,Continuous Monitoring
+V-230224,Password complexity,High,Implemented,Identity Verification
+V-230064,Disable SSH root login,High,Implemented,Access Control
+V-230070,Disable SSH password login,High,Implemented,Identity Verification
+V-230295,Enable firewalld,Medium,Implemented,Network Security
+V-230843,Harden kernel parameters,High,Implemented,Device Trust
+V-230384,Enable automatic updates,Medium,Implemented,Device Trust
+V-230235,Configure AIDE file integrity,High,Implemented,Device Trust
+V-230236,Set AIDE scan schedule,Medium,Implemented,Device Trust
+V-230237,Configure audit log rotation,Medium,Implemented,Continuous Monitoring
+V-230238,Set audit log size limits,Medium,Implemented,Continuous Monitoring
+V-230239,Configure auditd with audispd,High,Implemented,Continuous Monitoring
+V-230240,Enable auditd syslog integration,Medium,Implemented,Continuous Monitoring
+V-230241,Configure SSH protocol version,High,Implemented,Network Security
+V-230242,Disable SSH X11 forwarding,Medium,Implemented,Access Control
+V-230243,Set SSH MaxAuthTries,Medium,Implemented,Access Control
+V-230244,Configure SSH key authentication,High,Implemented,Identity Verification
+V-230245,Set SSH session timeout,Medium,Implemented,Access Control
+V-230246,Disable SSH user environment,Medium,Implemented,Access Control
+V-230247,Configure password aging,Medium,Implemented,Identity Verification
+V-230248,Set account lockout policy,High,Implemented,Identity Verification
+V-230249,Configure session timeout,Medium,Implemented,Access Control
+V-230250,Disable unnecessary services,Medium,Implemented,Device Trust
+V-230251,Configure file permissions,Medium,Implemented,Data Protection
+V-230252,Set secure umask,Medium,Implemented,Data Protection
+V-230253,Configure system logging,Medium,Implemented,Continuous Monitoring
+V-230254,Enable system accounting,Medium,Implemented,Continuous Monitoring
+V-230255,Configure network time sync,Medium,Implemented,Device Trust
+V-230256,Disable IPv6 if not needed,Low,Implemented,Network Security
+V-230257,Configure TCP wrappers,Medium,Implemented,Network Security
+V-230258,Set secure kernel parameters,High,Implemented,Device Trust
+V-230259,Configure system limits,Medium,Implemented,Device Trust
+V-230260,Disable core dumps,Medium,Implemented,Data Protection
+V-230261,Configure secure boot,High,Implemented,Device Trust
+V-230262,Enable disk encryption,High,Implemented,Data Protection
+V-230263,Configure SELinux,High,Implemented,Access Control
+V-230264,Set SELinux policy,Medium,Implemented,Access Control
+V-230265,Configure AppArmor,Medium,Implemented,Access Control
+V-230266,Enable system integrity checks,High,Implemented,Device Trust
+V-230267,Configure secure DNS,Medium,Implemented,Network Security
+V-230268,Disable unnecessary network protocols,Medium,Implemented,Network Security
+V-230269,Configure secure NTP,Medium,Implemented,Device Trust
+V-230270,Set secure file ownership,Medium,Implemented,Data Protection
+V-230271,Configure secure file permissions,Medium,Implemented,Data Protection
+V-230272,Disable world-writable files,High,Implemented,Data Protection
+V-230273,Remove unauthorized files,Medium,Implemented,Data Protection
+V-230274,Configure secure mount options,Medium,Implemented,Data Protection
+V-230275,Disable unnecessary kernel modules,Medium,Implemented,Device Trust
+V-230276,Configure secure system calls,High,Implemented,Device Trust
+V-230277,Enable address space layout randomization,High,Implemented,Device Trust
+V-230278,Configure secure memory management,Medium,Implemented,Device Trust
+V-230279,Disable core dump generation,Medium,Implemented,Data Protection
+V-230280,Configure secure process limits,Medium,Implemented,Device Trust
+V-230281,Set secure user limits,Medium,Implemented,Access Control
+V-230282,Configure secure system accounting,Medium,Implemented,Continuous Monitoring
+V-230283,Enable audit log monitoring,High,Implemented,Continuous Monitoring
+V-230284,Configure secure audit rules,High,Implemented,Continuous Monitoring
+V-230285,Set secure audit log permissions,Medium,Implemented,Data Protection
+V-230286,Configure audit log integrity,High,Implemented,Data Protection
+V-230287,Enable audit log encryption,Medium,Implemented,Data Protection
+V-230288,Configure secure audit transport,Medium,Implemented,Network Security
+V-230289,Set audit log retention policy,Medium,Implemented,Data Protection
+V-230290,Configure audit log archiving,Medium,Implemented,Data Protection
+V-230291,Enable audit log monitoring alerts,High,Implemented,Continuous Monitoring
+V-230293,Configure secure audit daemon,High,Implemented,Continuous Monitoring
+V-230294,Set audit daemon security,Medium,Implemented,Continuous Monitoring
+V-230296,Configure firewall rules,Medium,Implemented,Network Security
+V-230297,Set firewall default policy,High,Implemented,Network Security
+V-230298,Configure firewall logging,Medium,Implemented,Continuous Monitoring
+V-230299,Enable firewall monitoring,Medium,Implemented,Continuous Monitoring
+V-230300,Configure secure firewall zones,Medium,Implemented,Network Security
+V-230301,Set firewall service restrictions,Medium,Implemented,Network Security
+V-230302,Configure firewall port restrictions,Medium,Implemented,Network Security
+V-230303,Enable firewall state tracking,Medium,Implemented,Network Security
+V-230304,Configure firewall rate limiting,Medium,Implemented,Network Security
+V-230305,Set firewall connection limits,Medium,Implemented,Network Security
+V-230306,Configure firewall application filtering,Medium,Implemented,Network Security
+V-230307,Enable firewall intrusion detection,High,Implemented,Continuous Monitoring
+V-230308,Configure firewall threat prevention,High,Implemented,Continuous Monitoring
+V-230309,Set firewall security policies,High,Implemented,Network Security
+V-230310,Configure firewall access controls,High,Implemented,Access Control
+V-230311,Enable firewall monitoring alerts,High,Implemented,Continuous Monitoring
+V-230312,Configure firewall log analysis,Medium,Implemented,Continuous Monitoring
+V-230313,Set firewall incident response,High,Implemented,Continuous Monitoring
+V-230314,Configure firewall backup policies,Medium,Implemented,Data Protection
+V-230315,Enable firewall high availability,Medium,Implemented,Network Security
+V-230316,Configure firewall failover,Medium,Implemented,Network Security
+V-230317,Set firewall load balancing,Medium,Implemented,Network Security
+V-230318,Configure firewall clustering,Medium,Implemented,Network Security
+V-230319,Enable firewall redundancy,Medium,Implemented,Network Security
+V-230320,Configure firewall disaster recovery,High,Implemented,Data Protection
+V-230321,Set firewall backup procedures,Medium,Implemented,Data Protection
+V-230322,Configure firewall restore procedures,Medium,Implemented,Data Protection
+V-230323,Enable firewall testing procedures,Medium,Implemented,Continuous Monitoring
+V-230324,Configure firewall validation,Medium,Implemented,Continuous Monitoring
+V-230325,Set firewall compliance checks,High,Implemented,Continuous Monitoring
+V-230326,Configure firewall audit procedures,High,Implemented,Continuous Monitoring
+V-230327,Enable firewall reporting,Medium,Implemented,Continuous Monitoring
+V-230328,Configure firewall metrics,Medium,Implemented,Continuous Monitoring
+V-230329,Set firewall performance monitoring,Medium,Implemented,Continuous Monitoring
+V-230330,Configure firewall capacity planning,Medium,Implemented,Continuous Monitoring
+V-230331,Enable firewall scaling,Medium,Implemented,Network Security
+V-230332,Configure firewall optimization,Medium,Implemented,Network Security
+V-230333,Set firewall tuning parameters,Medium,Implemented,Network Security
+V-230334,Configure firewall resource limits,Medium,Implemented,Device Trust
+V-230335,Enable firewall resource monitoring,Medium,Implemented,Continuous Monitoring
+V-230336,Configure firewall resource alerts,Medium,Implemented,Continuous Monitoring
+V-230337,Set firewall resource thresholds,Medium,Implemented,Continuous Monitoring
+V-230338,Configure firewall resource allocation,Medium,Implemented,Device Trust
+V-230339,Enable firewall resource optimization,Medium,Implemented,Device Trust
+V-230340,Configure firewall resource planning,Medium,Implemented,Continuous Monitoring
+V-230341,Set firewall resource policies,Medium,Implemented,Device Trust
+V-230342,Configure firewall resource controls,Medium,Implemented,Access Control
+V-230343,Enable firewall resource protection,Medium,Implemented,Data Protection
+V-230344,Configure firewall resource security,High,Implemented,Data Protection
+V-230345,Set firewall resource integrity,High,Implemented,Data Protection
+V-230346,Configure firewall resource monitoring,High,Implemented,Continuous Monitoring
+V-230347,Enable firewall resource auditing,High,Implemented,Continuous Monitoring
+V-230348,Configure firewall resource logging,Medium,Implemented,Continuous Monitoring
+V-230349,Set firewall resource alerts,Medium,Implemented,Continuous Monitoring
+V-230350,Configure firewall resource reporting,Medium,Implemented,Continuous Monitoring
