@@ -16,7 +16,7 @@ Enhanced STIG hardening scripts for Red Hat Enterprise Linux (RHEL) and Oracle L
 ## 📦 **Package Contents**
 
 ```
-oracleazvmstig/
+oracleazurevmstig/
 ├── README.md                           # Enhanced project documentation
 ├── stig_hardening_stig_list.csv        # 117 STIG compliance controls
 ├── stig_rhel_azure.sh                  # Enhanced RHEL hardening script
