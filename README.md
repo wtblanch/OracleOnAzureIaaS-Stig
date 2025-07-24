@@ -2,7 +2,7 @@
 
 Enhanced STIG hardening scripts for Red Hat Enterprise Linux (RHEL) and Oracle Linux virtual machines running on Microsoft Azure. This package provides comprehensive security hardening with Zero Trust architecture, Azure Monitor integration, automated compliance reporting, and **STIG exceptions for cloud environments**.
 
-## 🚀 **New Features in Version 2.0**
+## 🚀 **Key Features**
 
 - **Comprehensive Error Handling**: Robust error detection and recovery mechanisms
 - **Azure Monitor Integration**: Real-time compliance monitoring and alerting
@@ -345,8 +345,8 @@ This project is designed to help organizations achieve STIG compliance for Azure
 ### 1. Download and Prepare
 ```bash
 # Clone or download the project
-git clone <repository-url>
-cd oracleazvmstig
+git clone [(https://github.com/wtblanch/oracleazurevmstig)](https://github.com/wtblanch/oracleazurevmstig)
+cd oracleazurevmstig
 
 # Make scripts executable
 chmod +x *.sh
@@ -382,7 +382,7 @@ sudo ./stig_oracle_azure.sh
 ./compliance_dashboard.sh --exceptions
 ```
 
-## 🔍 **What's New in Version 2.0**
+## 🔍 **What's Included **
 
 ### Enhanced Security
 - **117 STIG Controls**: Comprehensive security hardening
@@ -439,7 +439,7 @@ STIG controls were originally designed for on-premises environments. In Azure cl
 6. Review STIG exceptions for your specific environment
 
 **Version**: 2.0.0  
-**Last Updated**: December 2024  
+**Last Updated**: July 2025  
 **Compatibility**: RHEL 8+, Oracle Linux 8+, Azure Cloud  
 **STIG Controls**: 117 implemented  
 **STIG Exceptions**: 42 applied  
