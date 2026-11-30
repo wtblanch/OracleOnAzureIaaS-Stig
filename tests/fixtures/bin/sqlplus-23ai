@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+cat <<'EOF'
+DB_VERSION|Oracle Database 23ai Free Release 23.0.0.0.0 - Production
+EOF

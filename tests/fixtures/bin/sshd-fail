@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+cat <<'EOF'
+permitrootlogin yes
+permitemptypasswords yes
+EOF

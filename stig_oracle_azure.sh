@@ -1,326 +1,154 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -uo pipefail
+umask 077
 
-# Enhanced STIG Hardening Script for Oracle Linux on Azure
-# Features: Error handling, Azure Monitor integration, Zero Trust compliance
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/stig_audit_lib.sh
+source "$SCRIPT_DIR/lib/stig_audit_lib.sh"
 
-set -euo pipefail  # Exit on error, undefined vars, pipe failures
+ROOT="${STIG_AUDIT_ROOT:-}"
+OS_RELEASE_FILE="${STIG_OS_RELEASE_FILE:-$ROOT/etc/os-release}"
+RECORD_FILE="${1:-${STIG_RECORD_FILE:-}}"
+SOURCE_URL="https://public.cyber.mil/stigs/downloads/"
 
-# Configuration
-LOGFILE="/var/log/stig_oracle_hardening.log"
-AZURE_MONITOR_AGENT_VERSION="1.28.0"
-WORKSPACE_ID="${WORKSPACE_ID:-}"
-RESOURCE_GROUP="${RESOURCE_GROUP:-myResourceGroup}"
-VM_NAME=$(hostname)
-SCRIPT_VERSION="2.0.0"
-
-# Error handling functions
-error_exit() {
-    echo "[ERROR] $1" | tee -a "$LOGFILE"
-    echo "[ERROR] Script failed at line $2" | tee -a "$LOGFILE"
-    # Send error to Azure Monitor if available
-    if [[ -n "$WORKSPACE_ID" ]]; then
-        az monitor log-analytics query --workspace "$WORKSPACE_ID" \
-            --analytics-query "Heartbeat | where Computer == '$VM_NAME' | extend Error='$1'" \
-            --query "[].Error" -o tsv 2>/dev/null || true
-    fi
-    exit 1
+os_value() {
+    awk -F= -v key="$1" '$1 == key { value=substr($0, index($0, "=") + 1); gsub(/^"|"$/, "", value); print value; exit }' "$OS_RELEASE_FILE" 2>/dev/null
 }
 
-log_info() {
-    echo "[INFO] $1" | tee -a "$LOGFILE"
+file_has_nullok() {
+    grep -Eiq '^[[:space:]]*[^#].*[[:space:]]nullok([[:space:]]|$)' "$1" 2>/dev/null
 }
 
-log_warn() {
-    echo "[WARN] $1" | tee -a "$LOGFILE"
-}
-
-# Initialize logging
-exec > >(tee -a "$LOGFILE") 2>&1
-
-log_info "Starting STIG hardening for Oracle Linux on Azure - Version $SCRIPT_VERSION - $(date)"
-log_info "VM: $VM_NAME, Resource Group: $RESOURCE_GROUP"
-
-# Check prerequisites
-check_prerequisites() {
-    log_info "Checking prerequisites..."
-    
-    # Check if running as root
-    if [[ $EUID -ne 0 ]]; then
-        error_exit "This script must be run as root" ${LINENO}
+run_oracle_linux_audit() {
+    local major="${1%%.*}" version="$1"
+    local benchmark="Oracle Linux $major STIG" benchmark_version="V2R10"
+    if [[ "$major" != 8 ]]; then
+        audit_record "Guest OS" "OS-SUPPORT" "DISA Oracle Linux STIG" "unsupported" \
+            "Supported Oracle Linux major version" "High" "Not Applicable" \
+            "Oracle Linux $version is outside the explicit OL8 audit profile." \
+            "Select and verify the current DISA Oracle Linux benchmark for this release." "manual" "$SOURCE_URL"
+        return
     fi
-    
-    # Check Azure CLI
-    if ! command -v az &> /dev/null; then
-        error_exit "Azure CLI is not installed" ${LINENO}
-    fi
-    
-    # Check if logged into Azure
-    if ! az account show &> /dev/null; then
-        error_exit "Not logged into Azure CLI" ${LINENO}
-    fi
-    
-    # Check internet connectivity
-    if ! ping -c 1 8.8.8.8 &> /dev/null; then
-        error_exit "No internet connectivity" ${LINENO}
-    fi
-    
-    log_info "Prerequisites check passed"
-}
 
-# Install Azure Monitor Agent
-install_azure_monitor() {
-    log_info "Installing Azure Monitor Agent..."
-    
-    # Download and install Azure Monitor Agent
-    curl -sL "https://github.com/microsoft/AzureMonitorAgent/releases/download/v${AZURE_MONITOR_AGENT_VERSION}/azuremonitoragent-${AZURE_MONITOR_AGENT_VERSION}-1.x86_64.rpm" \
-        -o /tmp/azuremonitoragent.rpm || error_exit "Failed to download Azure Monitor Agent" ${LINENO}
-    
-    dnf install -y /tmp/azuremonitoragent.rpm || error_exit "Failed to install Azure Monitor Agent" ${LINENO}
-    
-    # Configure Azure Monitor Agent
-    if [[ -n "$WORKSPACE_ID" ]]; then
-        /opt/microsoft/azuremonitoragent/bin/azmagent connect --workspace-id "$WORKSPACE_ID" || \
-            log_warn "Failed to connect Azure Monitor Agent to workspace"
-    fi
-    
-    systemctl enable --now azuremonitoragent || log_warn "Failed to enable Azure Monitor Agent"
-    log_info "Azure Monitor Agent installation completed"
-}
+    audit_record "Guest OS" "V-248521" "$benchmark" "$benchmark_version" \
+        "OL 8 must be a vendor-supported release" "Medium" "Manual Review" \
+        "Detected Oracle Linux ${version}; script version support does not prove vendor support dates." \
+        "Verify the current minor release against Oracle's Premier/Extended Support policy." "manual" "$SOURCE_URL"
 
-# Install security packages with error handling
-install_security_packages() {
-    log_info "Installing security packages..."
-    
-    local packages=("aide" "audit" "dnf-automatic" "firewalld" "scap-security-guide" "openscap-scanner")
-    
-    for package in "${packages[@]}"; do
-        if ! dnf install -y "$package"; then
-            error_exit "Failed to install package: $package" ${LINENO}
+    audit_record "Guest OS" "V-248525" "$benchmark" "$benchmark_version" \
+        "All OL 8 local disk partitions must implement cryptographic mechanisms" "Medium" "Manual Review" \
+        "Guest-visible LUKS state cannot prove Azure managed-disk or host encryption." \
+        "Correlate lsblk/blkid evidence with Azure disk encryption-at-host or approved control-plane evidence." "manual" "$SOURCE_URL"
+
+    local ssh_effective root_login
+    local sshd_cmd="${STIG_SSHD:-}"
+    [[ -z "$sshd_cmd" ]] && sshd_cmd="$(command -v sshd 2>/dev/null || true)"
+    ssh_effective="$([[ -n "$sshd_cmd" && -x "$sshd_cmd" ]] && "$sshd_cmd" -T 2>/dev/null || true)"
+    root_login="$(awk 'tolower($1) == "permitrootlogin" {print tolower($2); exit}' <<<"$ssh_effective")"
+    local ssh_status="Fail" ssh_evidence="Effective PermitRootLogin=${root_login:-missing}."
+    if [[ "$root_login" == "no" ]]; then
+        ssh_status="Pass"
+        ssh_evidence="Effective sshd PermitRootLogin=no."
+    elif [[ -z "$ssh_effective" ]]; then
+        ssh_status="Error"
+        ssh_evidence="sshd was unavailable or its effective configuration could not be read."
+    fi
+    audit_record "Guest OS" "V-248613" "$benchmark" "$benchmark_version" \
+        "OL 8 must not permit direct root SSH logons" "Medium" "$ssh_status" "$ssh_evidence" \
+        "Set effective PermitRootLogin no and validate sshd configuration before reload." "automated" "$SOURCE_URL"
+
+    local empty_password ssh_empty
+    ssh_empty="$(awk 'tolower($1) == "permitemptypasswords" {print tolower($2); exit}' <<<"$ssh_effective")"
+    empty_password="$ssh_empty"
+    [[ "$empty_password" == "" ]] && empty_password="missing/default"
+    if [[ "$ssh_empty" == "no" ]]; then
+        audit_record "Guest OS" "V-248714" "$benchmark" "$benchmark_version" \
+            "OL 8 must not allow accounts configured with blank or null passwords" "High" "Pass" \
+            "Effective PermitEmptyPasswords=no." \
+            "Keep SSH empty passwords disabled." "automated" "$SOURCE_URL"
+    elif [[ -z "$ssh_effective" ]]; then
+        audit_record "Guest OS" "V-248714" "$benchmark" "$benchmark_version" \
+            "OL 8 must not allow accounts configured with blank or null passwords" "High" "Error" \
+            "Effective SSH configuration is unavailable." \
+            "Install/recover SSH or run with sufficient privilege." "automated" "$SOURCE_URL"
+    else
+        audit_record "Guest OS" "V-248714" "$benchmark" "$benchmark_version" \
+            "OL 8 must not allow accounts configured with blank or null passwords" "High" "Fail" \
+            "Effective PermitEmptyPasswords=$empty_password." \
+            "Set PermitEmptyPasswords no and validate the effective sshd configuration." "automated" "$SOURCE_URL"
+    fi
+
+    if [[ ! -e "$ROOT/etc/pam.d/system-auth" ]]; then
+        audit_record "Guest OS" "V-248715" "$benchmark" "$benchmark_version" \
+            "OL 8 must not allow blank or null passwords in system-auth" "High" "Error" \
+            "/etc/pam.d/system-auth is unavailable." \
+            "Restore the vendor PAM stack and rerun the audit." "automated" "$SOURCE_URL"
+    elif file_has_nullok "$ROOT/etc/pam.d/system-auth"; then
+        audit_record "Guest OS" "V-248715" "$benchmark" "$benchmark_version" \
+            "OL 8 must not allow blank or null passwords in system-auth" "High" "Fail" \
+            "An active nullok directive was found in system-auth." \
+            "Remove nullok using the approved authselect profile." "automated" "$SOURCE_URL"
+    else
+        audit_record "Guest OS" "V-248715" "$benchmark" "$benchmark_version" \
+            "OL 8 must not allow blank or null passwords in system-auth" "High" "Pass" \
+            "No active nullok directive found in system-auth." \
+            "Keep null passwords disabled through authselect." "automated" "$SOURCE_URL"
+    fi
+
+    local audit_dir="$ROOT/var/log/audit"
+    if [[ -d "$audit_dir" ]]; then
+        local mode
+        mode="$(stat -c '%a' "$audit_dir" 2>/dev/null || true)"
+        if [[ "$mode" =~ ^[0-7]{3,4}$ ]] && (( 10#$mode <= 700 )); then
+            audit_record "Guest OS" "V-248737" "$benchmark" "$benchmark_version" \
+                "OL 8 audit log directory must be mode 0700 or less permissive" "Medium" "Pass" \
+                "Audit log directory mode=$mode." \
+                "Retain restrictive ownership and mode." "automated" "$SOURCE_URL"
+        else
+            audit_record "Guest OS" "V-248737" "$benchmark" "$benchmark_version" \
+                "OL 8 audit log directory must be mode 0700 or less permissive" "Medium" "Fail" \
+                "Audit log directory mode=${mode:-unknown}." \
+                "Set the audit log directory to mode 0700 or less permissive." "automated" "$SOURCE_URL"
         fi
-        log_info "Installed: $package"
-    done
-    
-    log_info "Security packages installation completed"
-}
-
-# Configure authentication and password policies
-configure_auth() {
-    log_info "Configuring authentication and password policies..."
-    
-    # Configure SSSD with fail-lock
-    if ! authselect select sssd with-faillock --force; then
-        error_exit "Failed to configure SSSD authentication" ${LINENO}
+    else
+        audit_record "Guest OS" "V-248737" "$benchmark" "$benchmark_version" \
+            "OL 8 audit log directory must be mode 0700 or less permissive" "Medium" "Error" \
+            "/var/log/audit is unavailable." \
+            "Install and start auditd or document the configured audit log destination." "automated" "$SOURCE_URL"
     fi
-    
-    # Configure password quality
-    cat > /etc/security/pwquality.conf <<EOF
-minlen = 14
-dcredit = -1
-ucredit = -1
-ocredit = -1
-lcredit = -1
-minclass = 4
-maxrepeat = 2
-gecoscheck = 1
-EOF
-    
-    log_info "Authentication configuration completed"
 }
 
-# Configure SSH security
-configure_ssh() {
-    log_info "Configuring SSH security..."
-    
-    # Backup original SSH config
-    cp /etc/ssh/sshd_config /etc/ssh/sshd_config.backup.$(date +%Y%m%d_%H%M%S)
-    
-    # Apply SSH security settings
-    sed -i 's/^#*PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
-    sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
-    sed -i 's/^#*PubkeyAuthentication.*/PubkeyAuthentication yes/' /etc/ssh/sshd_config
-    sed -i 's/^#*Protocol.*/Protocol 2/' /etc/ssh/sshd_config
-    sed -i 's/^#*X11Forwarding.*/X11Forwarding no/' /etc/ssh/sshd_config
-    sed -i 's/^#*MaxAuthTries.*/MaxAuthTries 3/' /etc/ssh/sshd_config
-    
-    # Test SSH configuration
-    if ! sshd -t; then
-        error_exit "SSH configuration test failed" ${LINENO}
-    fi
-    
-    # Restart SSH service
-    systemctl restart sshd || error_exit "Failed to restart SSH service" ${LINENO}
-    
-    log_info "SSH security configuration completed"
-}
-
-# Configure audit and firewall
-configure_audit_firewall() {
-    log_info "Configuring audit and firewall..."
-    
-    # Enable and start auditd
-    systemctl enable --now auditd || error_exit "Failed to enable auditd" ${LINENO}
-    
-    # Configure audit rules for Zero Trust
-    cat > /etc/audit/rules.d/99-zero-trust.rules <<EOF
-# Zero Trust Audit Rules
--a always,exit -F arch=b64 -S execve -k zero-trust-exec
--a always,exit -F arch=b32 -S execve -k zero-trust-exec
--w /etc/passwd -p wa -k zero-trust-identity
--w /etc/group -p wa -k zero-trust-identity
--w /etc/shadow -p wa -k zero-trust-identity
--w /etc/sudoers -p wa -k zero-trust-privilege
--w /var/log/auth.log -p wa -k zero-trust-auth
--w /var/log/audit/ -p wa -k zero-trust-audit
-EOF
-    
-    # Enable and start firewalld
-    systemctl enable --now firewalld || error_exit "Failed to enable firewalld" ${LINENO}
-    
-    # Configure firewall rules
-    firewall-cmd --permanent --add-service=ssh || error_exit "Failed to add SSH to firewall" ${LINENO}
-    firewall-cmd --permanent --remove-service=dhcpv6-client || log_warn "Failed to remove DHCPv6 client"
-    firewall-cmd --reload || error_exit "Failed to reload firewall" ${LINENO}
-    
-    log_info "Audit and firewall configuration completed"
-}
-
-# Configure kernel security parameters
-configure_kernel_security() {
-    log_info "Configuring kernel security parameters..."
-    
-    cat > /etc/sysctl.d/99-oracle-stig.conf <<EOF
-# STIG Kernel Security Parameters
-kernel.randomize_va_space = 2
-net.ipv4.conf.all.accept_source_route = 0
-net.ipv4.conf.all.accept_redirects = 0
-net.ipv4.conf.all.log_martians = 1
-net.ipv4.icmp_echo_ignore_broadcasts = 1
-net.ipv4.icmp_ignore_bogus_error_responses = 1
-net.ipv4.conf.all.rp_filter = 1
-net.ipv4.conf.default.rp_filter = 1
-net.ipv4.tcp_syncookies = 1
-kernel.sysrq = 0
-kernel.core_uses_pid = 1
-kernel.msgmnb = 65536
-kernel.msgmax = 65536
-kernel.shmmax = 68719476736
-kernel.shmall = 4294967296
-EOF
-    
-    sysctl --system || error_exit "Failed to apply kernel parameters" ${LINENO}
-    
-    log_info "Kernel security configuration completed"
-}
-
-# Configure automatic updates
-configure_automatic_updates() {
-    log_info "Configuring automatic updates..."
-    
-    sed -i 's/^apply_updates = no/apply_updates = yes/' /etc/dnf/automatic.conf
-    sed -i 's/^upgrade_type = default/upgrade_type = security/' /etc/dnf/automatic.conf
-    
-    systemctl enable --now dnf-automatic.timer || error_exit "Failed to enable automatic updates" ${LINENO}
-    
-    log_info "Automatic updates configuration completed"
-}
-
-# Run OpenSCAP compliance scan
-run_openscap_scan() {
-    log_info "Running OpenSCAP compliance scan..."
-    
-    mkdir -p /var/log/stig_openscap
-    
-    oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_stig \
-        --results /var/log/stig_openscap/openscap-results.xml \
-        --report /var/log/stig_openscap/openscap-report.html \
-        /usr/share/xml/scap/ssg/content/ssg-oracle8-ds.xml || log_warn "OpenSCAP scan completed with warnings"
-    
-    log_info "OpenSCAP compliance scan completed"
-}
-
-# Configure Azure Entra ID and tagging
-configure_azure_integration() {
-    log_info "Configuring Azure integration..."
-    
-    # Install AAD Login extension
-    az vm extension set --publisher Microsoft.Azure.ActiveDirectory --name AADLoginForLinux \
-        --vm-name "$VM_NAME" --resource-group "$RESOURCE_GROUP" || \
-        log_warn "Failed to install AAD Login extension"
-    
-    # Apply compliance tags
-    az tag create --resource "/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.Compute/virtualMachines/$VM_NAME" \
-        --tags stigCompliance=applied aadEnabled=true zeroTrust=implemented lastHardened="$(date -u +%Y-%m-%dT%H:%M:%SZ)" || \
-        log_warn "Failed to apply Azure tags"
-    
-    log_info "Azure integration configuration completed"
-}
-
-# Create backup and recovery procedures
-create_backup_recovery() {
-    log_info "Creating backup and recovery procedures..."
-    
-    # Create backup directory
-    mkdir -p /opt/stig-backup/$(date +%Y%m%d)
-    
-    # Backup critical configuration files
-    local backup_dir="/opt/stig-backup/$(date +%Y%m%d)"
-    cp /etc/ssh/sshd_config "$backup_dir/"
-    cp /etc/security/pwquality.conf "$backup_dir/"
-    cp /etc/audit/rules.d/99-zero-trust.rules "$backup_dir/"
-    cp /etc/sysctl.d/99-oracle-stig.conf "$backup_dir/"
-    cp /etc/dnf/automatic.conf "$backup_dir/"
-    
-    # Create recovery script
-    cat > /opt/stig-backup/recovery.sh <<'EOF'
-#!/bin/bash
-# STIG Recovery Script
-BACKUP_DATE="${1:-$(ls -t /opt/stig-backup/ | head -1)}"
-BACKUP_DIR="/opt/stig-backup/$BACKUP_DATE"
-
-if [[ ! -d "$BACKUP_DIR" ]]; then
-    echo "Backup directory not found: $BACKUP_DIR"
-    exit 1
+record_was_explicit=0
+if [[ -z "$RECORD_FILE" ]]; then
+    OUTPUT_DIR="${STIG_OUTPUT_DIR:-$PWD/stig-reports}"
+    mkdir -p "$OUTPUT_DIR"
+    RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
+    RECORD_FILE="$OUTPUT_DIR/.stig-audit-$RUN_ID.tsv"
+    STIG_RECORD_FILE="$RECORD_FILE"
+else
+    STIG_RECORD_FILE="$RECORD_FILE"
+    record_was_explicit=1
+fi
+if (( record_was_explicit == 0 )); then
+    : > "$RECORD_FILE" 2>/dev/null || { printf 'Cannot create record file: %s\n' "$RECORD_FILE" >&2; exit 3; }
+else
+    [[ -f "$RECORD_FILE" ]] || { printf 'Record file does not exist: %s\n' "$RECORD_FILE" >&2; exit 3; }
 fi
 
-echo "Restoring STIG configuration from $BACKUP_DATE..."
-cp "$BACKUP_DIR"/sshd_config /etc/ssh/
-cp "$BACKUP_DIR"/pwquality.conf /etc/security/
-cp "$BACKUP_DIR"/99-zero-trust.rules /etc/audit/rules.d/
-cp "$BACKUP_DIR"/99-oracle-stig.conf /etc/sysctl.d/
-cp "$BACKUP_DIR"/automatic.conf /etc/dnf/
+os_id="$(os_value ID)"
+os_version="$(os_value VERSION_ID)"
+if [[ "$os_id" != "ol" && "$os_id" != "oracle" ]]; then
+    audit_record "Guest OS" "OS-IDENTITY" "DISA Oracle Linux STIG" "N/A" \
+        "Oracle Linux applicability" "High" "Not Applicable" \
+        "Detected ID=$os_id, expected ol." "Run stig_rhel_azure.sh on RHEL." "applicability" "$SOURCE_URL"
+else
+    run_oracle_linux_audit "$os_version"
+fi
 
-systemctl restart sshd
-systemctl restart auditd
-sysctl --system
-
-echo "Recovery completed. Please verify system functionality."
-EOF
-    
-    chmod +x /opt/stig-backup/recovery.sh
-    
-    log_info "Backup and recovery procedures created"
-}
-
-# Main execution
-main() {
-    log_info "Starting comprehensive STIG hardening process..."
-    
-    check_prerequisites
-    install_azure_monitor
-    install_security_packages
-    configure_auth
-    configure_ssh
-    configure_audit_firewall
-    configure_kernel_security
-    configure_automatic_updates
-    run_openscap_scan
-    configure_azure_integration
-    create_backup_recovery
-    
-    log_info "STIG hardening completed successfully at $(date)"
-    log_info "Compliance report: /var/log/stig_openscap/openscap-report.html"
-    log_info "Recovery script: /opt/stig-backup/recovery.sh"
-}
-
-# Execute main function
-main "$@"
+if (( record_was_explicit == 0 )); then
+    audit_write_reports "$OUTPUT_DIR" "$RUN_ID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        "$(hostname)" "$os_id" "$os_version" "not checked" "read-only"
+    code="$(audit_exit_code)"
+    rm -f "$RECORD_FILE"
+    exit "$code"
+fi
